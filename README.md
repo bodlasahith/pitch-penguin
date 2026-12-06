@@ -1,38 +1,57 @@
-# Pitch Penguin
+# Pitch Penguin 🐧
 
-Pitch Penguin is a multiplayer party game where players pitch chaotic startup ideas under constraints, while one rotating judge ("the Penguin") picks winners.
+**A browser party game where friends pitch ridiculous startups under silly constraints, and a rotating "Penguin" judge decides who gets funded.**
 
-https://pitch-penguin.vercel.app/
+**▶ Play now: https://pitch-penguin.vercel.app/** · no accounts, no installs, 3–14 players on their own phones or laptops.
 
-This repository is a Node monorepo with:
-- `web`: React + Vite frontend
-- `api`: Fastify + Socket.IO backend
+![Pitch Penguin home page](docs/home.png)
 
-## Table Of Contents
+![A lobby with four players, mascots and game settings](docs/lobby.png)
 
-1. Overview
-2. Core Features
-3. Tech Stack
-4. Project Structure
-5. Local Development
-6. Environment Variables
-7. Available Scripts
-8. API Surface
-9. Deployment
-10. Troubleshooting
-11. Operational Notes
+## How a round plays
 
-## Overview
+1. One player is the **Penguin** (the judge); the role rotates every round.
+2. The Penguin draws a 💡 **PROBLEM** ("Your coffee gets cold in 30 seconds. Save the vibes.").
+3. Everyone else gets 🧩 **CONSTRAINTS** ("Must involve an octopus somehow.") and must use at least one. One player secretly gets a ⭐️ **TWIST**.
+4. Pitch against the clock. Robot voices can read pitches aloud.
+5. The Penguin funds the best pitch: $100, plus $25 per extra constraint used, or $200 if the twist player wins.
+6. Stuck? Spend $50 of your in-game cash and an AI helper writes your pitch, but anyone can **challenge** a pitch as AI-written. Guess right and the pitcher is disqualified; guess wrong and *you* are.
+7. Top players meet in a Final Round pitch-off.
 
-Pitch Penguin game flow:
-1. Host creates a room and shares code.
-2. Players join lobby and choose mascots.
-3. Round starts with a 💡 PROBLEM + 🧩 CONSTRAINT cards (+ optional ⭐️ TWIST).
-4. Players submit pitches (optionally with AI assistance and voice playback).
-5. Penguin/judges evaluate and score.
-6. Rounds continue until final round and winner resolution.
+The decks ship with 92 problems, 260 constraints and 151 twists (`api/src/cards.json`).
 
-The backend is stateful and keeps room/game state in memory for realtime play.
+## What's technically interesting
+
+- **Server-authoritative realtime state.** Players act through small REST endpoints; after every change the server broadcasts a full `room:state` snapshot over Socket.IO to the room. Clients render the latest snapshot instead of replaying events, so there's no client-side state to drift out of sync.
+- **Rejoin mid-game.** If you drop out after the game starts, rejoining with the same name restores your score and pitch status instead of locking you out.
+- **One TTS call per pitch, not per listener.** Generated audio is cached in memory and on disk (24 h TTL), keyed by text + voice + model + language, so a room of 10 hearing the same pitch costs one generation.
+- **A social-deduction layer on top of an AI feature.** Each pitch carries a flag for whether the AI helper wrote it, and the server resolves challenges against that flag. That turns "use AI" into a risk/reward bet instead of a shortcut.
+- **No database.** Rooms live in memory and empty rooms are swept after 10 minutes, which keeps the deploy to one Render service + one static Vercel site.
+
+## Quickstart
+
+```bash
+git clone https://github.com/bodlasahith/pitch-penguin.git
+cd pitch-penguin
+npm install
+npm run dev          # web on http://localhost:5173, API on http://localhost:3001
+```
+
+To try a full round alone, open the game in three separate browser profiles (names are stored in `localStorage`, so tabs in one profile share an identity). The game itself needs no API keys (the lobby needs 3 players to start). Only AI pitch generation and robot voices call external APIs; for those, add `GROQ_API_KEY` and `DEAPI_KEY` to a root `.env` (see [Environment Variables](#environment-variables)).
+
+---
+
+## Contents
+
+- [Core Features](#core-features)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Local Development](#local-development)
+- [Environment Variables](#environment-variables)
+- [Available Scripts](#available-scripts)
+- [API Surface](#api-surface)
+- [Deployment](#deployment)
+- [Operational Notes](#operational-notes)
 
 ## Core Features
 
