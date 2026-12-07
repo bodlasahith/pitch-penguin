@@ -277,7 +277,7 @@ export default function Home() {
     }
   }, [])
 
-  const handleCreateRoom = async () => {
+  const handleCreateRoom = async (botCount = 0) => {
     try {
       const trimmedName = hostName.trim()
       if (!trimmedName) {
@@ -296,6 +296,13 @@ export default function Home() {
         setRoomStatus('error')
         setRoomError(data.message ?? 'Could not create a room.')
         return
+      }
+      for (let index = 0; index < botCount; index += 1) {
+        await apiFetch(`/api/room/${data.room.code}/bots`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ playerName: trimmedName, action: 'add' })
+        })
       }
       localStorage.setItem(`pp:player:${data.room.code}`, trimmedName)
       localStorage.setItem('pp:lastRoom', data.room.code)
@@ -342,10 +349,17 @@ export default function Home() {
           <div className="footer-actions cta-stack" style={{ marginTop: '16px' }}>
             <button
               className="button primary-cta"
-              onClick={handleCreateRoom}
+              onClick={() => handleCreateRoom()}
               disabled={roomStatus === 'loading'}
             >
               Create new room
+            </button>
+            <button
+              className="button secondary"
+              onClick={() => handleCreateRoom(2)}
+              disabled={roomStatus === 'loading'}
+            >
+              🤖 Play solo vs. 2 bots
             </button>
             <button
               className="button secondary"

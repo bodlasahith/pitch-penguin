@@ -35,6 +35,7 @@ type RoomResponse = {
     name: string
     isHost: boolean
     mascot?: string
+    isBot?: boolean
   }[]
   capacity?: number
   message?: string
@@ -383,6 +384,17 @@ export default function Lobby() {
     }
   }
 
+  const handleBots = async (action: 'add' | 'remove', botName?: string) => {
+    if (!code) {
+      return
+    }
+    await apiFetch(`/api/room/${code}/bots`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerName: currentPlayer, action, botName })
+    })
+  }
+
   const currentPlayer = localStorage.getItem(`pp:player:${code}`) ?? ''
   const isHost = players?.some(
     (player) =>
@@ -543,6 +555,17 @@ export default function Lobby() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <span style={{ fontWeight: 700 }}>{player.name}</span>
                         {player.isHost ? <span className="badge">Host</span> : null}
+                        {player.isBot ? <span className="badge">Bot</span> : null}
+                        {player.isBot && isHost && phase === 'lobby' ? (
+                          <button
+                            className="button secondary"
+                            style={{ padding: '2px 8px', fontSize: '0.75rem' }}
+                            onClick={() => handleBots('remove', player.name)}
+                            aria-label={`Remove ${player.name}`}
+                          >
+                            ✕
+                          </button>
+                        ) : null}
                       </div>
                       <span style={{ fontSize: '0.85rem', color: '#6b6056' }}>{mascotTitle}</span>
                     </div>
@@ -690,6 +713,7 @@ export default function Lobby() {
             {players && players.length < 3 && (
               <p style={{ color: '#d4a574' }}>
                 ⏳ Waiting for at least 3 players to start.
+                {isHost ? ' Playing alone? Add bots to fill the table.' : ''}
               </p>
             )}
             {players && players.length >= 3 && (
@@ -707,6 +731,15 @@ export default function Lobby() {
               >
                 {phase === 'lobby' ? '🎮 Start Game' : '→ Next Phase'}
               </button>
+              {phase === 'lobby' && (
+                <button
+                  className="button secondary"
+                  onClick={() => handleBots('add')}
+                  disabled={(players?.length ?? 0) >= capacity}
+                >
+                  🤖 Add a bot
+                </button>
+              )}
             </div>
           ) : (
             <p style={{ marginTop: '16px', color: '#6b6056' }}>
