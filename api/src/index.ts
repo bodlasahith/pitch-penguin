@@ -5,6 +5,8 @@ import fs from "fs/promises";
 import Fastify from "fastify";
 import { Server as SocketIOServer, type Socket as SocketIOSocket } from "socket.io";
 import cardsData from "./cards.json" with { type: "json" };
+import { registerBots } from "./bots.js";
+import { GROQ_MODEL } from "./groq.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -54,6 +56,7 @@ type RoomPlayer = {
   isHost: boolean;
   mascot?: string;
   joinedAt: string;
+  isBot?: boolean;
 };
 
 type Room = {
@@ -914,8 +917,13 @@ const assignNextHost = (room: Room) => {
     return;
   }
   room.players = room.players.slice().sort((a, b) => a.joinedAt.localeCompare(b.joinedAt));
+  // Bots can't run the room, so the earliest human becomes host.
+  const hostIndex = Math.max(
+    0,
+    room.players.findIndex((player) => !player.isBot),
+  );
   room.players.forEach((player, index) => {
-    player.isHost = index === 0;
+    player.isHost = index === hostIndex;
   });
 };
 
@@ -1455,6 +1463,11 @@ server.post("/api/rooms/leave", async (request) => {
   const removedPlayer = room.players[index];
   const wasHost = removedPlayer.isHost;
   room.players.splice(index, 1);
+  // Bots never play on their own; once the last human leaves, drop them so the
+  // empty-room sweep can clean up.
+  if (room.players.every((player) => player.isBot)) {
+    room.players = [];
+  }
   if (wasHost) {
     assignNextHost(room);
   }
@@ -2073,7 +2086,7 @@ server.post("/api/room/:code/generate-pitch", async (request) => {
       2. Includes these required elements: ${mustHavesText}
       ${surpriseText}
 
-      Keep it exciting, founder-friendly, creative, fun, and ready to be read aloud. No fluff or disclaimers.`;
+      Keep it exciting, founder-friendly, creative, fun, and ready to be read aloud. Plain text only, no markdown. No fluff or disclaimers.`;
 
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -2082,7 +2095,7 @@ server.post("/api/room/:code/generate-pitch", async (request) => {
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
+        model: GROQ_MODEL,
         messages: [
           {
             role: "user",
@@ -2090,7 +2103,9 @@ server.post("/api/room/:code/generate-pitch", async (request) => {
           },
         ],
         temperature: 0.7,
-        max_tokens: 200,
+        // gpt-oss reasons before answering; keep that short and leave room for the pitch.
+        reasoning_effort: "low",
+        max_tokens: 700,
       }),
     });
 
@@ -2659,5 +2674,19 @@ const start = async () => {
     process.exit(1);
   }
 };
+
+registerBots({
+  server,
+  rooms,
+  roomGameStates,
+  roomPitches,
+  maxPlayers: ROOM_CAPACITY,
+  voices: Object.keys(DEAPI_VOICE_BY_PROFILE).map((voice) =>
+    voice.replace(/\b\w/g, (letter) => letter.toUpperCase()),
+  ),
+  getAvailableMascots,
+  isFinalRoundEligiblePitch,
+  emitRoomSnapshot,
+});
 
 start();
