@@ -5,7 +5,7 @@ import fs from "fs/promises";
 import Fastify from "fastify";
 import { Server as SocketIOServer, type Socket as SocketIOSocket } from "socket.io";
 import cardsData from "./cards.json" with { type: "json" };
-import { registerBots } from "./bots.js";
+import { registerBots, type BotDifficulty } from "./bots.js";
 import { GROQ_MODEL } from "./groq.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -97,6 +97,7 @@ type RoomGameState = {
   challenges: Challenge[];
   challengeReveal: ChallengeReveal | null;
   lastRoundWinner: RoundWinnerSummary | null;
+  botDifficulty: BotDifficulty;
   viewedPitchIds: Set<string>;
   disqualifiedPlayers: Set<string>;
   playerScores: Record<string, number>;
@@ -684,6 +685,7 @@ const initializeGameState = (room: Room): RoomGameState => {
     challenges: [],
     challengeReveal: null,
     lastRoundWinner: null,
+    botDifficulty: "normal",
     viewedPitchIds: new Set(),
     disqualifiedPlayers: new Set(),
     playerScores,
@@ -852,6 +854,7 @@ const buildRoomSnapshot = (room: Room) => {
       judgeViewedPitches,
       challengeReveal: gameState.challengeReveal,
       lastRoundWinner: gameState.lastRoundWinner,
+      botDifficulty: gameState.botDifficulty,
       roundNoParticipation: gameState.roundNoParticipation,
       viewedPitchIds: Array.from(gameState.viewedPitchIds),
       timerStarted: gameState.timerStarted,

@@ -42,10 +42,19 @@ type RoomResponse = {
   penguin?: string
 }
 
+type BotDifficulty = 'easy' | 'normal' | 'sharp'
+
+const BOT_DIFFICULTY_OPTIONS: { id: BotDifficulty; label: string; hint: string }[] = [
+  { id: 'easy', label: 'Easy', hint: 'Bots use fewer cards, judge almost at random, and rarely challenge.' },
+  { id: 'normal', label: 'Normal', hint: 'Bots mix it up and sometimes challenge pitches.' },
+  { id: 'sharp', label: 'Sharp', hint: 'Bots stack cards, judge on merit, and challenge AI pitches often.' },
+]
+
 type GameResponse = {
   ok: boolean
   room?: {
     robotVoiceEnabled: boolean
+    botDifficulty?: BotDifficulty
     penguinAskTimerSeconds: number
     pitchTimerSeconds: number
     phase?: string
@@ -69,6 +78,7 @@ export default function Lobby() {
     'idle'
   )
   const [robotVoiceEnabled, setRobotVoiceEnabled] = useState(true)
+  const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>('normal')
   const [dealTimerSeconds, setDealTimerSeconds] = useState(DEFAULT_DEAL_TIMER_SECONDS)
   const [pitchTimerSeconds, setPitchTimerSeconds] = useState(DEFAULT_PITCH_TIMER_SECONDS)
   const [phase, setPhase] = useState('lobby')
@@ -143,6 +153,7 @@ export default function Lobby() {
       const gameData = (await gameResponse.json()) as GameResponse
       if (gameData.ok && gameData.room) {
         setRobotVoiceEnabled(gameData.room.robotVoiceEnabled)
+        setBotDifficulty(gameData.room.botDifficulty ?? 'normal')
         setDealTimerSeconds(gameData.room.penguinAskTimerSeconds)
         setPitchTimerSeconds(gameData.room.pitchTimerSeconds)
         const nextPhase = gameData.room.phase ?? 'lobby'
@@ -344,7 +355,8 @@ export default function Lobby() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ enabled: true })
-      })
+      }),
+      handleBotDifficulty('normal')
     ])
   }
 
@@ -382,6 +394,18 @@ export default function Lobby() {
       playActionSound('start_round')
       navigate(`/deal`)
     }
+  }
+
+  const handleBotDifficulty = async (difficulty: BotDifficulty) => {
+    if (!code) {
+      return
+    }
+    setBotDifficulty(difficulty)
+    await apiFetch(`/api/room/${code}/bots`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerName: currentPlayer, action: 'difficulty', difficulty })
+    })
   }
 
   const handleBots = async (action: 'add' | 'remove', botName?: string) => {
@@ -686,6 +710,32 @@ export default function Lobby() {
                 {robotVoiceEnabled ? 'Disable' : 'Enable'}
               </button>
             </li>
+            {players?.some((player) => player.isBot) && (
+              <li style={{ flexWrap: 'wrap', gap: '8px' }}>
+                <span>
+                  Bot difficulty:{' '}
+                  {BOT_DIFFICULTY_OPTIONS.find((option) => option.id === botDifficulty)?.label}
+                </span>
+                {isHost && (
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    {BOT_DIFFICULTY_OPTIONS.map((option) => (
+                      <button
+                        key={option.id}
+                        className={`button${option.id === botDifficulty ? '' : ' secondary'}`}
+                        onClick={() => handleBotDifficulty(option.id)}
+                        disabled={phase !== 'lobby'}
+                        title={option.hint}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <small style={{ width: '100%', color: '#6b6056' }}>
+                  {BOT_DIFFICULTY_OPTIONS.find((option) => option.id === botDifficulty)?.hint}
+                </small>
+              </li>
+            )}
             <li>
               <span>SFX: {sfxEnabled ? 'Enabled' : 'Disabled'}</span>
               <button
