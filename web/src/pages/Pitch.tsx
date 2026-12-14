@@ -162,11 +162,9 @@ export default function Pitch() {
   }
 
   useEffect(() => {
-    let refreshId: number | undefined
-    let timerId: number | undefined
     void load()
-    refreshId = window.setInterval(load, 2000)
-    timerId = window.setInterval(() => {
+    const refreshId = window.setInterval(load, 2000)
+    const timerId = window.setInterval(() => {
       if (!pitchEndsAt) {
         setSecondsLeft(null)
         return
@@ -267,7 +265,7 @@ export default function Pitch() {
       setUsedAIGeneration(true)
       // Refresh scores to show deduction
       void load()
-    } catch (err) {
+    } catch {
       alert('Failed to generate pitch. Try again.')
       setAiAttempted(false) // Allow retry on failure
       if (aiLockKey) {

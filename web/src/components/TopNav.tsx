@@ -58,7 +58,6 @@ export default function TopNav({ currentPhase = null }: TopNavProps) {
 
   useEffect(() => {
     let cancelled = false
-    let intervalId: number | undefined
 
     const checkHealth = async () => {
       try {
@@ -77,7 +76,7 @@ export default function TopNav({ currentPhase = null }: TopNavProps) {
     }
 
     void checkHealth()
-    intervalId = window.setInterval(checkHealth, 15000)
+    const intervalId = window.setInterval(checkHealth, 15000)
 
     return () => {
       cancelled = true

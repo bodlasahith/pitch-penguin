@@ -301,7 +301,6 @@ export default function Reveal() {
   }, [])
 
   useEffect(() => {
-    let refreshId: number | undefined
 
     const load = async () => {
       if (!roomCode) {
@@ -384,7 +383,7 @@ export default function Reveal() {
     }
 
     void load()
-    refreshId = window.setInterval(load, 2000)
+    const refreshId = window.setInterval(load, 2000)
     return () => {
       if (refreshId) {
         window.clearInterval(refreshId)
@@ -452,7 +451,7 @@ export default function Reveal() {
       } else {
         setChallengeStatus('error')
       }
-    } catch (err) {
+    } catch {
       setChallengeStatus('error')
     }
   }

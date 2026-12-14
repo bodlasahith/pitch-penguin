@@ -112,7 +112,6 @@ export default function Lobby() {
   }, [])
 
   useEffect(() => {
-    let refreshId: number | undefined
 
     const load = async () => {
       if (!code) {
@@ -209,7 +208,7 @@ export default function Lobby() {
     }
 
     void load()
-    refreshId = window.setInterval(load, 2000)
+    const refreshId = window.setInterval(load, 2000)
 
     return () => {
       if (refreshId) {
@@ -243,7 +242,7 @@ export default function Lobby() {
       localStorage.removeItem(`pp:player:${code}`)
       setLeaveStatus('idle')
       navigate('/')
-    } catch (err) {
+    } catch {
       setLeaveStatus('error')
     }
   }
@@ -257,7 +256,7 @@ export default function Lobby() {
       await navigator.clipboard.writeText(code)
       setCopyStatus('copied')
       window.setTimeout(() => setCopyStatus('idle'), 1500)
-    } catch (err) {
+    } catch {
       setCopyStatus('error')
     }
   }

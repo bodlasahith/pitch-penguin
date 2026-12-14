@@ -309,7 +309,7 @@ export default function Home() {
       localStorage.setItem('pp:lastName', trimmedName)
       playActionSound('join_lobby')
       navigate(`/lobby/${data.room.code}`)
-    } catch (err) {
+    } catch {
       setRoomStatus('error')
       setRoomError('Could not create a room.')
     }
