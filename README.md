@@ -18,6 +18,8 @@
 6. Stuck? Spend $50 of your in-game cash and an AI helper writes your pitch, but anyone can **challenge** a pitch as AI-written. Guess right and the pitcher is disqualified; guess wrong and *you* are.
 7. Top players meet in a Final Round pitch-off.
 
+No group handy? **Play solo vs. 2 bots** from the home page, or add bots in the lobby. Bots pitch, judge, and challenge, and the host can set them to Easy, Normal, or Sharp.
+
 The decks ship with 92 problems, 260 constraints and 151 twists (`api/src/cards.json`).
 
 ## What's technically interesting
@@ -37,7 +39,7 @@ npm install
 npm run dev          # web on http://localhost:5173, API on http://localhost:3001
 ```
 
-To try a full round alone, open the game in three separate browser profiles (names are stored in `localStorage`, so tabs in one profile share an identity). The game itself needs no API keys (the lobby needs 3 players to start). Only AI pitch generation and robot voices call external APIs; for those, add `GROQ_API_KEY` and `DEAPI_KEY` to a root `.env` (see [Environment Variables](#environment-variables)).
+To try a full round alone, click **Play solo vs. 2 bots** (the lobby needs 3 players to start, and bots count). To test real multiplayer locally, open the game in separate browser profiles (names are stored in `localStorage`, so tabs in one profile share an identity). The game itself needs no API keys. Only AI pitch generation and robot voices call external APIs; for those, add `GROQ_API_KEY` and `DEAPI_KEY` to a root `.env` (see [Environment Variables](#environment-variables)).
 
 ---
 

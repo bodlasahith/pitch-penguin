@@ -31,6 +31,7 @@ type BotPitch = {
   usedMustHaves: string[];
   isValid?: boolean;
   isDisqualified?: boolean;
+  aiGenerated?: boolean;
 };
 
 type BotGameState = {
@@ -53,7 +54,49 @@ type BotGameState = {
   finalRoundPlayers: string[];
   finalRoundRankings: Record<string, string[]>;
   lastRoundWinner: unknown;
+  botDifficulty: BotDifficulty;
 };
+
+export type BotDifficulty = "easy" | "normal" | "sharp";
+export const BOT_DIFFICULTIES: BotDifficulty[] = ["easy", "normal", "sharp"];
+
+// What difficulty changes. Bots don't read pitch text, so challenges run on a
+// tuned hunch: a chance to call out a pitch that really used the AI helper, and
+// a smaller chance to wrongly accuse a hand-written one (which disqualifies the bot).
+type BotProfile = {
+  cardsUsed: { round: [number, number]; final: [number, number] }; // min/max must-have cards
+  aiHelperChance: number; // pays $0.50 and risks a challenge; bot text is AI-written either way
+  judgeNoise: number; // randomness added when a bot judges (higher = closer to random)
+  challengeIfAi: number;
+  challengeIfHuman: number;
+};
+
+const BOT_PROFILES: Record<BotDifficulty, BotProfile> = {
+  easy: {
+    cardsUsed: { round: [1, 1], final: [1, 2] },
+    aiHelperChance: 0.4,
+    judgeNoise: 6,
+    challengeIfAi: 0.1,
+    challengeIfHuman: 0.05,
+  },
+  normal: {
+    cardsUsed: { round: [1, 2], final: [2, 3] },
+    aiHelperChance: 0.3,
+    judgeNoise: 2.5,
+    challengeIfAi: 0.35,
+    challengeIfHuman: 0.06,
+  },
+  sharp: {
+    cardsUsed: { round: [2, 3], final: [3, 3] },
+    aiHelperChance: 0.15,
+    judgeNoise: 0.75,
+    challengeIfAi: 0.6,
+    challengeIfHuman: 0.04,
+  },
+};
+
+const profileFor = (gameState: BotGameState) =>
+  BOT_PROFILES[gameState.botDifficulty] ?? BOT_PROFILES.normal;
 
 export type BotDeps = {
   server: FastifyInstance;
@@ -246,11 +289,10 @@ export const registerBots = (deps: BotDeps) => {
     phase: "pitch" | "final-round",
   ) => {
     const round = gameState.round;
+    const profile = profileFor(gameState);
     const cards = gameState.mustHavesByPlayer[botName] ?? [];
-    const count =
-      phase === "final-round"
-        ? Math.min(cards.length, Math.random() < 0.5 ? 2 : 3)
-        : Math.min(cards.length, Math.random() < 0.45 ? 2 : 1);
+    const [min, max] = phase === "final-round" ? profile.cardsUsed.final : profile.cardsUsed.round;
+    const count = Math.min(cards.length, min + Math.floor(Math.random() * (max - min + 1)));
     const usedMustHaves = shuffled(cards).slice(0, count);
     const twist = gameState.surpriseByPlayer[botName] ?? null;
     const ask = gameState.selectedAsk ?? "Something is mildly inconvenient. Fix it.";
@@ -271,7 +313,7 @@ export const registerBots = (deps: BotDeps) => {
     if (
       phase === "pitch" &&
       (gameState.playerScores[botName] ?? 0) >= 0.5 &&
-      Math.random() < 0.3
+      Math.random() < profile.aiHelperChance
     ) {
       gameState.playerScores[botName] -= 0.5;
       aiGenerated = true;
@@ -296,8 +338,8 @@ export const registerBots = (deps: BotDeps) => {
   // Give humans time to read (or hear) each pitch and challenge it.
   const viewDelay = (pitch: BotPitch) => Math.min(25_000, 5000 + pitch.summary.length * 60);
 
-  const pitchScore = (pitch: BotPitch) =>
-    1 + (pitch.usedMustHaves?.length ?? 0) + Math.random() * 2.5;
+  const pitchScore = (pitch: BotPitch, gameState: BotGameState) =>
+    1 + (pitch.usedMustHaves?.length ?? 0) + Math.random() * profileFor(gameState).judgeNoise;
 
   const driveRoom = (room: BotRoom, gameState: BotGameState, bots: BotPlayer[]) => {
     const code = room.code;
@@ -362,7 +404,7 @@ export const registerBots = (deps: BotDeps) => {
               !gameState.disqualifiedPlayers.has(pitch.player),
           );
           const winner = contenders
-            .map((pitch) => ({ pitch, score: pitchScore(pitch) }))
+            .map((pitch) => ({ pitch, score: pitchScore(pitch, gameState) }))
             .sort((a, b) => b.score - a.score)[0]?.pitch;
           if (winner) {
             await post(`${base}/judge`, { winnerPitchId: winner.id });
@@ -375,6 +417,49 @@ export const registerBots = (deps: BotDeps) => {
           deps.emitRoomSnapshot(code);
         });
       }
+    }
+
+    // Challenges: once the Penguin has viewed a pitch, each eligible bot decides
+    // once whether to call it AI-written. At most one challenge per bot per round.
+    if (phase === "reveal") {
+      const pitches = roomPitches.get(code) ?? [];
+      const profile = profileFor(gameState);
+      bots.forEach((bot) => {
+        const ownPitch = pitches.find((pitch) => pitch.player === bot.name);
+        if (
+          bot.name === gameState.penguin ||
+          !ownPitch ||
+          ownPitch.isValid === false ||
+          ownPitch.isDisqualified ||
+          gameState.disqualifiedPlayers.has(bot.name)
+        ) {
+          return;
+        }
+        pitches.forEach((target) => {
+          if (target.player === bot.name || !gameState.viewedPitchIds.has(target.id)) {
+            return;
+          }
+          once(code, `${round}:challenge:${bot.name}:${target.id}`, randomBetween(2000, 5000), async () => {
+            const alreadyChallenged = scheduled.get(code)?.has(`${round}:challenged:${bot.name}`);
+            if (
+              alreadyChallenged ||
+              !stillIn("reveal") ||
+              target.isValid === false ||
+              target.isDisqualified ||
+              gameState.disqualifiedPlayers.has(bot.name) ||
+              gameState.disqualifiedPlayers.has(target.player)
+            ) {
+              return;
+            }
+            const chance = target.aiGenerated ? profile.challengeIfAi : profile.challengeIfHuman;
+            if (Math.random() >= chance) {
+              return;
+            }
+            scheduled.get(code)?.add(`${round}:challenged:${bot.name}`);
+            await post(`${base}/challenge`, { accuser: bot.name, pitchId: target.id, usedAI: true });
+          });
+        });
+      });
     }
 
     if (phase === "final-round") {
@@ -408,7 +493,7 @@ export const registerBots = (deps: BotDeps) => {
                 return;
               }
               const rankedPitchIds = eligible
-                .map((pitch) => ({ id: pitch.id, score: pitchScore(pitch) }))
+                .map((pitch) => ({ id: pitch.id, score: pitchScore(pitch, gameState) }))
                 .sort((a, b) => b.score - a.score)
                 .map((entry) => entry.id);
               await post(`${base}/tiebreaker-ranking`, { playerName: bot.name, rankedPitchIds });
@@ -437,7 +522,12 @@ export const registerBots = (deps: BotDeps) => {
 
   server.post("/api/room/:code/bots", async (request) => {
     const { code } = request.params as { code: string };
-    const body = request.body as { playerName?: string; action?: "add" | "remove"; botName?: string };
+    const body = request.body as {
+      playerName?: string;
+      action?: "add" | "remove" | "difficulty";
+      botName?: string;
+      difficulty?: string;
+    };
     const room = rooms.get(code.toUpperCase());
     if (!room) {
       return { ok: false, message: "Room not found" };
@@ -445,7 +535,7 @@ export const registerBots = (deps: BotDeps) => {
     const host = room.players.find((player) => player.isHost);
     const playerName = body.playerName?.trim().toLowerCase() ?? "";
     if (!host || host.name.toLowerCase() !== playerName) {
-      return { ok: false, message: "Only the host can add or remove bots" };
+      return { ok: false, message: "Only the host can change bots" };
     }
     if (room.status !== "lobby") {
       return { ok: false, message: "Bots can only be changed in the lobby" };
@@ -453,6 +543,17 @@ export const registerBots = (deps: BotDeps) => {
     const gameState = roomGameStates.get(room.code);
     if (!gameState) {
       return { ok: false, message: "Room not ready" };
+    }
+
+    if (body.action === "difficulty") {
+      const difficulty = BOT_DIFFICULTIES.find((level) => level === body.difficulty);
+      if (!difficulty) {
+        return { ok: false, message: `Difficulty must be one of: ${BOT_DIFFICULTIES.join(", ")}` };
+      }
+      gameState.botDifficulty = difficulty;
+      room.lastActiveAt = Date.now();
+      deps.emitRoomSnapshot(room.code);
+      return { ok: true, botDifficulty: difficulty };
     }
 
     if (body.action === "remove") {
