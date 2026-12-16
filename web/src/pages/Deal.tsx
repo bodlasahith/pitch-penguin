@@ -102,6 +102,8 @@ export default function Deal() {
   }
 
   useEffect(() => {
+    // Polling: load() fetches the room and copies it into state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load()
     const interval = window.setInterval(load, 1000)
     return () => window.clearInterval(interval)

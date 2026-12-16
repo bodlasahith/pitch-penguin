@@ -48,7 +48,7 @@ export default function Join() {
       localStorage.setItem('pp:lastName', playerName)
       playActionSound('join_lobby')
       navigate(`/lobby/${trimmed}`)
-    } catch (err) {
+    } catch {
       setStatus('error')
       setError('Unable to join that room.')
     }
@@ -84,7 +84,7 @@ export default function Join() {
       localStorage.setItem(`pp:player:${lastRoom}`, lastName)
       playActionSound('join_lobby')
       navigate(`/lobby/${lastRoom}`)
-    } catch (err) {
+    } catch {
       setStatus('error')
       setError('Unable to rejoin that room.')
     }

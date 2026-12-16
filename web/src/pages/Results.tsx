@@ -9,6 +9,13 @@ import LeaderboardModal from '../components/LeaderboardModal'
 import { playActionSound, playPhaseSound } from '../utils/soundEffects'
 import { ScoreTicker } from '../components/MoneyAnimation'
 
+// Deterministic 0..1 noise so confetti layout is stable across renders
+// (Math.random() during render is impure and reshuffles on every re-render).
+const noise = (index: number, salt: number) => {
+  const x = Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453
+  return x - Math.floor(x)
+}
+
 type Pitch = {
   id: string
   player: string
@@ -353,6 +360,8 @@ export default function Results() {
 
   useEffect(() => {
     if (!leaderboardAnimationsEnabled || !lastWinner?.player) {
+      // Resetting the bonus reveal when the winner changes is intentional.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setVisibleWinnerBonusCount(0)
       setShowWinnerScoreTicker(false)
       return
@@ -424,11 +433,11 @@ export default function Results() {
     () =>
       Array.from({ length: 80 }, (_, index) => ({
         id: index,
-        left: Math.random() * 100,
-        delay: Math.random() * 0.9,
-        duration: 2.7 + Math.random() * 2.2,
-        drift: (Math.random() - 0.5) * 140,
-        rotate: Math.random() * 360,
+        left: noise(index, 1) * 100,
+        delay: noise(index, 2) * 0.9,
+        duration: 2.7 + noise(index, 3) * 2.2,
+        drift: (noise(index, 4) - 0.5) * 140,
+        rotate: noise(index, 5) * 360,
         color: confettiPalette[index % confettiPalette.length] ?? '#f5b544',
       })),
     [confettiPalette]
@@ -437,13 +446,13 @@ export default function Results() {
     () =>
       Array.from({ length: 32 }, (_, index) => ({
         id: index,
-        left: Math.random() * 100,
-        delay: Math.random() * 1.1,
-        duration: 3.4 + Math.random() * 2.4,
-        drift: (Math.random() - 0.5) * 180,
-        sway: 14 + Math.random() * 18,
-        rotation: (Math.random() - 0.5) * 36,
-        scale: 0.82 + Math.random() * 0.48,
+        left: noise(index, 6) * 100,
+        delay: noise(index, 7) * 1.1,
+        duration: 3.4 + noise(index, 8) * 2.4,
+        drift: (noise(index, 9) - 0.5) * 180,
+        sway: 14 + noise(index, 10) * 18,
+        rotation: (noise(index, 11) - 0.5) * 36,
+        scale: 0.82 + noise(index, 12) * 0.48,
       })),
     []
   )

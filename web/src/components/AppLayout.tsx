@@ -86,7 +86,6 @@ export default function AppLayout({ children }: AppLayoutProps) {
       return
     }
     let cancelled = false
-    let intervalId: number | undefined
 
     const loadPhase = async () => {
       const response = await apiFetch(`/api/room/${roomCode}/game`)
@@ -101,7 +100,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
     }
 
     void loadPhase()
-    intervalId = window.setInterval(loadPhase, 2000)
+    const intervalId = window.setInterval(loadPhase, 2000)
 
     return () => {
       cancelled = true

@@ -1882,3 +1882,43 @@
 .fade-in-scale {
   animation: fadeInScale 500ms ease-out;
 }
+
+/* Mobile header: keep the logo square and put the nav on its own row
+   instead of squeezing it into a vertical stack beside the brand. */
+@media (max-width: 600px) {
+  .app-shell {
+    padding: 16px 16px 40px;
+  }
+
+  .top-nav {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+
+  .brand {
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .brand-mark {
+    flex-shrink: 0;
+  }
+
+  .brand-text span {
+    display: none;
+  }
+
+  .top-nav-right {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+
+  .nav-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+  }
+}
