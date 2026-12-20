@@ -407,7 +407,10 @@ export const registerBots = (deps: BotDeps) => {
             .map((pitch) => ({ pitch, score: pitchScore(pitch, gameState) }))
             .sort((a, b) => b.score - a.score)[0]?.pitch;
           if (winner) {
-            await post(`${base}/judge`, { winnerPitchId: winner.id });
+            await post(`${base}/judge`, {
+              winnerPitchId: winner.id,
+              playerName: gameState.penguin,
+            });
             return;
           }
           // Nothing valid to fund: end the round with no winner.
