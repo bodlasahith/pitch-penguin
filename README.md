@@ -188,7 +188,8 @@ Smoke test (plays one full 3-player round in three browser contexts: lobby → d
 
 ```bash
 npm run dev                                          # in one terminal
-npx -y -p playwright@1 node scripts/smoke-round.cjs  # in another; WIDTH=390 for phone width
+npm i --no-save playwright && npx playwright install chromium   # once
+node scripts/smoke-round.cjs                         # in another terminal; WIDTH=390 for phone width
 ```
 
 ## API Surface

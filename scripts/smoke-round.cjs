@@ -2,8 +2,8 @@
 // lobby -> deal -> pitch -> reveal -> results -> round 2 deal.
 //
 // Usage: `npm run dev` in one terminal (no API keys needed), then
-//   npx -y -p playwright@1 node scripts/smoke-round.cjs      (or: node scripts/smoke-round.cjs
-//   if Playwright is already installed globally). WIDTH=390 for a phone-width run.
+//   npm i --no-save playwright && npx playwright install chromium   (once)
+//   node scripts/smoke-round.cjs          (WIDTH=390 for a phone-width run)
 // Exits non-zero on the first failed check.
 const { chromium } = require('playwright')
 
