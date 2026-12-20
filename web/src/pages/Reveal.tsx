@@ -523,6 +523,22 @@ export default function Reveal() {
     })
   }
 
+  // The penguin lands on the first pitch without clicking Next, so mark it viewed
+  // here too. Otherwise "Complete Judging" stays blocked ("Review all pitches")
+  // and nobody can challenge pitch 1 until the penguin clicks back to it.
+  const currentPitchId = currentPitch?.id ?? null
+  const currentPitchSeen = currentPitchId ? viewedPitchIds.includes(currentPitchId) : true
+  useEffect(() => {
+    if (!roomCode || !playerName || !isPenguin || !currentPitchId || currentPitchSeen) {
+      return
+    }
+    void apiFetch(`/api/room/${roomCode}/pitch-viewed`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pitchId: currentPitchId, viewer: playerName }),
+    })
+  }, [roomCode, playerName, isPenguin, currentPitchId, currentPitchSeen])
+
   return (
     <>
       <section className="page-header">
@@ -856,7 +872,7 @@ export default function Reveal() {
                     const response = await apiFetch(`/api/room/${roomCode}/judge`, {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ winnerPitchId: selectedWinnerId })
+                      body: JSON.stringify({ winnerPitchId: selectedWinnerId, playerName })
                     })
                     const data = (await response.json()) as { ok: boolean }
                     if (data.ok) {
