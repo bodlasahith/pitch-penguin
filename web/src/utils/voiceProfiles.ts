@@ -33,7 +33,13 @@ export const QWEN3_TTS_VOICES = [
   'Vivian',
 ] as const
 
-export const KOKORO_VOICES = [...KOKORO_MODEL_VOICES, ...QWEN3_TTS_VOICES] as const
+type VoiceName = (typeof KOKORO_MODEL_VOICES)[number] | (typeof QWEN3_TTS_VOICES)[number]
+
+// 'Eric' is in both lists; de-duplicate so voice pickers don't render it twice
+// (React duplicate-key warning). Both entries resolved to the same Kokoro voice.
+export const KOKORO_VOICES: readonly VoiceName[] = Array.from(
+  new Set<VoiceName>([...KOKORO_MODEL_VOICES, ...QWEN3_TTS_VOICES]),
+)
 
 const DEFAULT_KOKORO_VOICE = 'Heart'
 const normalize = (value: string) => value.trim().toLowerCase()
