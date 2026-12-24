@@ -184,6 +184,14 @@ Within `web`:
 - `npm run lint`
 - `npm run preview`
 
+Smoke test (plays one full 3-player round in three browser contexts: lobby → deal → pitch → reveal → results → round 2; no API keys needed):
+
+```bash
+npm run dev                                          # in one terminal
+npm i --no-save playwright && npx playwright install chromium   # once
+node scripts/smoke-round.cjs                         # in another terminal; WIDTH=390 for phone width
+```
+
 ## API Surface
 
 Primary game endpoints:

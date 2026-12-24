@@ -648,7 +648,8 @@
 }
 
 .modal {
-  width: min(440px, 92vw);
+  box-sizing: border-box;
+  width: min(440px, 100%);
   background: #fffdf7;
   border-radius: 18px;
   padding: 20px;

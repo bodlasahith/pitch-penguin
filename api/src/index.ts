@@ -2231,6 +2231,7 @@ server.post("/api/room/:code/judge", async (request) => {
   const { code } = request.params as { code: string };
   const body = request.body as {
     winnerPitchId?: string;
+    playerName?: string;
     challengeVerdicts?: Record<string, { verdict: "upheld" | "rejected"; wasCorrect: boolean }>;
   };
   const room = rooms.get(code);
@@ -2242,6 +2243,21 @@ server.post("/api/room/:code/judge", async (request) => {
   }
 
   const gameState = getRoomGameState(room);
+  // Judging ends the reveal phase. Without this guard a repeated request (double
+  // click, retry, or a replay from the results screen) awarded the points again.
+  if (room.status !== "reveal" || gameState.phase !== "reveal") {
+    return {
+      ok: false,
+      message: "Judging is only open during the reveal phase",
+    };
+  }
+  const judgeName = body.playerName?.trim() ?? "";
+  if (judgeName && normalizeName(judgeName) !== normalizeName(gameState.penguin)) {
+    return {
+      ok: false,
+      message: "Only the current penguin can pick the winner",
+    };
+  }
   const pitches = roomPitches.get(code) ?? [];
   const winningPitch = pitches.find((p) => p.id === body.winnerPitchId);
 
