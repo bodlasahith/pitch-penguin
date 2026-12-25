@@ -20,6 +20,22 @@
 
 No group handy? **Play solo vs. 2 bots** from the home page, or add bots in the lobby. Bots pitch, judge, and challenge, and the host can set them to Easy, Normal, or Sharp.
 
+### A round in screenshots
+
+| The Penguin picks a 💡 PROBLEM | Everyone else pitches against the clock |
+| --- | --- |
+| ![Deal screen: the Penguin chooses one of three problem cards](docs/deal.png) | ![Pitch screen with the problem, timer and player status](docs/pitch.png) |
+| **The Penguin steps through every pitch** | **Funding goes out, the leaderboard updates** |
+| ![Reveal screen: judging one pitch with its used constraints](docs/reveal.png) | ![Round results with the winner and leaderboard](docs/results.png) |
+
+<img src="docs/pitch-phone.png" alt="The pitch screen at phone width" width="260" align="right">
+
+Each player uses their own phone, so every screen works at 390px wide (right).
+`scripts/screenshots.cjs` plays a 4-player round against `npm run dev` and
+regenerates these images.
+
+<br clear="right">
+
 The decks ship with 92 problems, 260 constraints and 151 twists (`api/src/cards.json`).
 
 ## What's technically interesting
@@ -190,6 +206,7 @@ Smoke test (plays one full 3-player round in three browser contexts: lobby → d
 npm run dev                                          # in one terminal
 npm i --no-save playwright && npx playwright install chromium   # once
 node scripts/smoke-round.cjs                         # in another terminal; WIDTH=390 for phone width
+node scripts/screenshots.cjs                         # regenerates the README screenshots in docs/
 ```
 
 ## API Surface

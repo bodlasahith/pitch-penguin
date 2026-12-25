@@ -161,26 +161,32 @@ export default function Pitch() {
     }
   }
 
+  // Polling and the countdown are separate effects on purpose. They used to
+  // share one effect keyed on clockOffsetMs, which load() changes on every
+  // response, so each response restarted the effect and fired another load():
+  // ~5 requests/s per player instead of one per 2 s, and the 1 s countdown
+  // rarely got to tick (it showed --:-- for the first seconds of a round).
   useEffect(() => {
     void load()
     const refreshId = window.setInterval(load, 2000)
-    const timerId = window.setInterval(() => {
+    return () => window.clearInterval(refreshId)
+    // load is recreated every render; depending on it would restart polling
+    // on every state change, which is the bug described above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigate])
+
+  useEffect(() => {
+    const tick = () => {
       if (!pitchEndsAt) {
         setSecondsLeft(null)
         return
       }
-      const remaining = Math.max(0, Math.ceil((pitchEndsAt - (Date.now() + clockOffsetMs)) / 1000))
-      setSecondsLeft(remaining)
-    }, 1000)
-    return () => {
-      if (refreshId) {
-        window.clearInterval(refreshId)
-      }
-      if (timerId) {
-        window.clearInterval(timerId)
-      }
+      setSecondsLeft(Math.max(0, Math.ceil((pitchEndsAt - (Date.now() + clockOffsetMs)) / 1000)))
     }
-  }, [pitchEndsAt, navigate, clockOffsetMs])
+    tick()
+    const timerId = window.setInterval(tick, 1000)
+    return () => window.clearInterval(timerId)
+  }, [pitchEndsAt, clockOffsetMs])
 
   const handleStatus = async (status: 'drafting' | 'ready') => {
     if (!roomCode || !playerName) {
