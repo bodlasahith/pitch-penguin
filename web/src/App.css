@@ -833,6 +833,20 @@
   border: 1px solid rgba(93, 70, 48, 0.18);
 }
 
+.resume-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.resume-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .banner.warning {
   background: #ffe4e0;
   color: #8c2d2a;

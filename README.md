@@ -207,6 +207,7 @@ npm run dev                                          # in one terminal
 npm i --no-save playwright && npx playwright install chromium   # once
 node scripts/smoke-round.cjs                         # in another terminal; WIDTH=390 for phone width
 node scripts/smoke-reload.cjs                        # reloads mid-pitch: draft, sketch and submitted pitch survive (WIDTH=1280 for desktop)
+node scripts/smoke-resume.cjs                        # home page mid-game: "still in room" banner, back to game, leave (WIDTH=1280 for desktop)
 node scripts/screenshots.cjs                         # regenerates the README screenshots in docs/
 ```
 

@@ -14,6 +14,8 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const navigate = useNavigate()
   const [roomPhase, setRoomPhase] = useState<string | null>(null)
   const [phaseRoomCode, setPhaseRoomCode] = useState('')
+  const [roomRound, setRoomRound] = useState<number | null>(null)
+  const [isMember, setIsMember] = useState(false)
   const [showLeavePrompt, setShowLeavePrompt] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [isTransitioning, setIsTransitioning] = useState(false)
@@ -43,6 +45,8 @@ export default function AppLayout({ children }: AppLayoutProps) {
     // Prevent stale phase redirects when switching to a different room.
     setRoomPhase(null)
     setPhaseRoomCode('')
+    setRoomRound(null)
+    setIsMember(false)
     setIsTransitioning(false)
     lastReadyPhaseRef.current = null
     transitionPhaseRef.current = null
@@ -92,10 +96,28 @@ export default function AppLayout({ children }: AppLayoutProps) {
       if (!response.ok) {
         return
       }
-      const data = (await response.json()) as { ok: boolean; room?: { phase?: string } }
-      if (!cancelled && data.ok && data.room?.phase) {
+      const data = (await response.json()) as {
+        ok: boolean
+        players?: Array<{ name?: string }>
+        room?: { phase?: string; round?: number }
+      }
+      if (cancelled) {
+        return
+      }
+      if (!data.ok) {
+        // Room expired or was closed: nothing to resume.
+        setIsMember(false)
+        return
+      }
+      const storedName = (localStorage.getItem(`pp:player:${roomCode}`) ?? '').trim().toLowerCase()
+      setIsMember(
+        Boolean(storedName) &&
+          (data.players ?? []).some((player) => (player.name ?? '').trim().toLowerCase() === storedName)
+      )
+      if (data.room?.phase) {
         setRoomPhase(data.room.phase)
         setPhaseRoomCode(roomCode)
+        setRoomRound(typeof data.room.round === 'number' ? data.room.round : null)
       }
     }
 
@@ -231,6 +253,33 @@ export default function AppLayout({ children }: AppLayoutProps) {
     }
   }, [roomPhase])
 
+  const phaseLabel = useMemo(() => {
+    switch (roomPhase) {
+      case 'lobby':
+        return 'Lobby'
+      case 'deal':
+        return 'The Deal'
+      case 'pitch':
+        return 'Pitch Lab'
+      case 'reveal':
+        return 'Reveal'
+      case 'vote':
+        return 'Voting'
+      case 'results':
+        return 'Results'
+      case 'final-round':
+        return 'Final Round'
+      default:
+        return null
+    }
+  }, [roomPhase])
+
+  // On the home/join/rules pages, a player who is still seated in a room
+  // (opened the site root mid-game, or tapped the logo) gets a way back.
+  const showResume = Boolean(
+    isPublicRoute && roomCode && isMember && phasePath && phaseLabel && phaseRoomCode === roomCode
+  )
+
   const isActiveGame = Boolean(roomCode && roomPhase && phaseRoomCode === roomCode && roomPhase !== 'lobby')
   const uiLocked = isTransitioning && !isPublicRoute && roomPhase !== 'lobby'
 
@@ -291,6 +340,24 @@ export default function AppLayout({ children }: AppLayoutProps) {
         <TopNav currentPhase={phaseRoomCode === roomCode ? roomPhase : null} />
       </div>
       <main className="page" style={uiLocked ? { pointerEvents: 'none' } : undefined}>
+        {showResume && phasePath && (
+          <div className="banner resume-banner" role="status" data-testid="resume-banner">
+            <span>
+              You&apos;re still in room <strong>{roomCode}</strong>
+              {' · '}
+              {phaseLabel}
+              {roomRound !== null && roomPhase !== 'lobby' ? `, round ${roomRound + 1}` : ''}
+            </span>
+            <span className="resume-banner-actions">
+              <button className="button" onClick={() => navigate(phasePath)}>
+                {roomPhase === 'lobby' ? 'Back to lobby' : 'Back to game'}
+              </button>
+              <button className="button secondary" onClick={() => setShowLeavePrompt(true)}>
+                Leave room
+              </button>
+            </span>
+          </div>
+        )}
         {children}
       </main>
       {isTransitioning && !isPublicRoute && phaseRoomCode === roomCode && roomPhase !== 'lobby' && (
