@@ -25,6 +25,7 @@ type GameResponse = {
     pitchEndsAt?: number | null
     serverNow?: number
     phase?: string
+    round?: number
   }
   mustHavesByPlayer?: Record<string, string[]>
   surpriseByPlayer?: Record<string, string | null>
@@ -39,7 +40,50 @@ type GameResponse = {
 
 type PitchesResponse = {
   ok: boolean
-  pitches: Array<{ player: string; summary: string; title: string; aiGenerated?: boolean; sketchData?: string | null }>
+  pitches: Array<{
+    player: string
+    summary: string
+    title: string
+    aiGenerated?: boolean
+    sketchData?: string | null
+    usedMustHaves?: string[]
+    voice?: string
+  }>
+}
+
+// What a pitcher has typed so far, kept in localStorage so a reload (a phone
+// locking, a discarded background tab, an accidental pull-to-refresh) doesn't
+// wipe a half-written pitch. One key per room, player, round and phase.
+type PitchDraft = {
+  title: string
+  text: string
+  mustHaves: string[]
+  voice: string
+  sketch?: string | null
+}
+const DRAFT_PREFIX = 'pp:draft:'
+
+const readDraft = (key: string): PitchDraft | null => {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as PitchDraft) : null
+  } catch {
+    return null
+  }
+}
+
+const writeDraft = (key: string, draft: PitchDraft) => {
+  try {
+    // Drafts from earlier rounds of this room/player are never needed again.
+    const stem = key.slice(0, key.lastIndexOf(':r'))
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i)
+      if (k && k !== key && k.startsWith(stem + ':r')) localStorage.removeItem(k)
+    }
+    localStorage.setItem(key, JSON.stringify(draft))
+  } catch {
+    // Storage full or disabled (private mode): drafts just don't survive reloads.
+  }
 }
 
 export default function Pitch() {
@@ -97,6 +141,46 @@ export default function Pitch() {
   const roomCode = code ?? localStorage.getItem('pp:lastRoom') ?? ''
   const playerName = roomCode ? localStorage.getItem(`pp:player:${roomCode}`) ?? '' : ''
   const aiLockKey = roomCode && playerName ? `pp:ai-lock:${roomCode}:${playerName}` : ''
+  const [draftKey, setDraftKey] = useState('')
+  const restoredRef = useRef(false)
+
+  const drawSketch = (dataUrl: string) => {
+    const img = new Image()
+    img.onload = () => {
+      const canvas = canvasRef.current
+      const ctx = canvas?.getContext('2d')
+      if (!canvas || !ctx) return
+      ctx.drawImage(img, 0, 0, canvas.clientWidth, canvas.clientHeight)
+    }
+    img.src = dataUrl
+  }
+
+  // Runs once, on the first successful load: put back what this player had,
+  // from the server if they already submitted, else from their local draft.
+  const restoreOnce = (
+    key: string,
+    status: string | undefined,
+    existing: PitchesResponse['pitches'][number] | undefined
+  ) => {
+    if (restoredRef.current) return
+    restoredRef.current = true
+    const source =
+      status === 'ready' && existing
+        ? {
+            title: existing.title,
+            text: existing.summary,
+            mustHaves: existing.usedMustHaves ?? [],
+            voice: existing.voice ?? '',
+            sketch: existing.sketchData ?? null,
+          }
+        : readDraft(key)
+    if (!source) return
+    setPitchTitle(source.title ?? '')
+    setPitchText(source.text ?? '')
+    setSelectedMustHaves(source.mustHaves ?? [])
+    if (source.voice && (voiceOptions as string[]).includes(source.voice)) setVoice(source.voice)
+    if (source.sketch) drawSketch(source.sketch)
+  }
   const colorOptions = ['#2e2a27', '#d24b4b', '#3e7c3e', '#2d6cdf', '#f5b544', '#7c4bd2']
   const backgroundColor = { r: 255, g: 250, b: 241 }
 
@@ -128,6 +212,11 @@ export default function Pitch() {
       return
     }
     setPenguin(data.room.penguin)
+    const key =
+      playerName && roomCode
+        ? `${DRAFT_PREFIX}${roomCode}:${playerName}:r${data.room.round ?? 0}:${data.room.phase ?? 'pitch'}`
+        : ''
+    setDraftKey(key)
     const offsetMs =
       typeof data.room.serverNow === 'number' ? data.room.serverNow - Date.now() : clockOffsetMs
     setClockOffsetMs(offsetMs)
@@ -157,30 +246,37 @@ export default function Pitch() {
           setUsedAIGeneration(true)
           setAiAttempted(true)
         }
+        if (key) restoreOnce(key, data.pitchStatusByPlayer?.[playerName], existing)
       }
     }
   }
 
+  // Polling and the countdown are separate effects on purpose. They used to
+  // share one effect keyed on clockOffsetMs, which load() changes on every
+  // response, so each response restarted the effect and fired another load():
+  // ~5 requests/s per player instead of one per 2 s, and the 1 s countdown
+  // rarely got to tick (it showed --:-- for the first seconds of a round).
   useEffect(() => {
     void load()
     const refreshId = window.setInterval(load, 2000)
-    const timerId = window.setInterval(() => {
+    return () => window.clearInterval(refreshId)
+    // load is recreated every render; depending on it would restart polling
+    // on every state change, which is the bug described above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigate])
+
+  useEffect(() => {
+    const tick = () => {
       if (!pitchEndsAt) {
         setSecondsLeft(null)
         return
       }
-      const remaining = Math.max(0, Math.ceil((pitchEndsAt - (Date.now() + clockOffsetMs)) / 1000))
-      setSecondsLeft(remaining)
-    }, 1000)
-    return () => {
-      if (refreshId) {
-        window.clearInterval(refreshId)
-      }
-      if (timerId) {
-        window.clearInterval(timerId)
-      }
+      setSecondsLeft(Math.max(0, Math.ceil((pitchEndsAt - (Date.now() + clockOffsetMs)) / 1000)))
     }
-  }, [pitchEndsAt, navigate, clockOffsetMs])
+    tick()
+    const timerId = window.setInterval(tick, 1000)
+    return () => window.clearInterval(timerId)
+  }, [pitchEndsAt, clockOffsetMs])
 
   const handleStatus = async (status: 'drafting' | 'ready') => {
     if (!roomCode || !playerName) {
@@ -418,6 +514,21 @@ export default function Pitch() {
   const isPenguin = penguin && playerName && penguin.toLowerCase() === playerName.toLowerCase()
   const playerStatus = playerName ? pitchStatuses[playerName] : undefined
   const isLocked = playerStatus === 'ready'
+
+  // Keep the local draft in step with the form (the sketch is saved on each
+  // stroke, see saveSketchDraft). Nothing is saved before the restore ran, so
+  // the empty initial form can't overwrite a stored draft.
+  useEffect(() => {
+    if (!draftKey || !restoredRef.current || isLocked) return
+    const previous = readDraft(draftKey)
+    writeDraft(draftKey, {
+      title: pitchTitle,
+      text: pitchText,
+      mustHaves: selectedMustHaves,
+      voice,
+      sketch: previous?.sketch ?? null,
+    })
+  }, [draftKey, pitchTitle, pitchText, selectedMustHaves, voice, isLocked])
   const mascotBadgeStyle: CSSProperties = {
     width: '30px',
     height: '30px',
@@ -487,6 +598,19 @@ export default function Pitch() {
     const width = Math.max(260, Math.floor(rect.width))
     const height = 260
     const scale = window.devicePixelRatio || 1
+    // Mobile browsers fire resize when the address bar hides or the keyboard
+    // opens; the canvas size doesn't change then, and resizing it would wipe
+    // the sketch. When it does change (rotation), redraw the old sketch.
+    if (canvas.width === width * scale && canvas.height === height * scale) return
+    let previous: HTMLCanvasElement | null = null
+    if (canvas.width > 0 && canvas.height > 0 && getSketchData()) {
+      previous = document.createElement('canvas')
+      previous.width = canvas.width
+      previous.height = canvas.height
+      previous.getContext('2d')?.drawImage(canvas, 0, 0)
+    }
+    const oldCssWidth = canvas.clientWidth
+    const oldCssHeight = canvas.clientHeight
     canvas.width = width * scale
     canvas.height = height * scale
     canvas.style.width = `${width}px`
@@ -498,6 +622,19 @@ export default function Pitch() {
     ctx.fillRect(0, 0, width, height)
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
+    if (previous) ctx.drawImage(previous, 0, 0, oldCssWidth || width, oldCssHeight || height)
+  }
+
+  const saveSketchDraft = () => {
+    if (!draftKey || isLocked) return
+    const current = readDraft(draftKey)
+    writeDraft(draftKey, {
+      title: current?.title ?? pitchTitle,
+      text: current?.text ?? pitchText,
+      mustHaves: current?.mustHaves ?? selectedMustHaves,
+      voice: current?.voice ?? voice,
+      sketch: getSketchData(),
+    })
   }
 
   useEffect(() => {
@@ -505,6 +642,9 @@ export default function Pitch() {
     const handleResize = () => setupCanvas()
     window.addEventListener('resize', handleResize)
     return () => window.removeEventListener('resize', handleResize)
+    // Mount-only: setupCanvas reads only refs and constants, so the first
+    // render's copy is enough for the resize listener.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const getCanvasPoint = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -545,6 +685,7 @@ export default function Pitch() {
     if (canvas) {
       canvas.releasePointerCapture(event.pointerId)
     }
+    if (isDrawingRef.current) saveSketchDraft()
     isDrawingRef.current = false
   }
 
@@ -557,6 +698,7 @@ export default function Pitch() {
     ctx.clearRect(0, 0, width, height)
     ctx.fillStyle = canvasBg
     ctx.fillRect(0, 0, width, height)
+    saveSketchDraft()
   }
 
   const getSketchData = () => {
